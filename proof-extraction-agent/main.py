@@ -66,7 +66,8 @@ def extract_formalism(paper_contents):
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=FormalismResponse,
-            system_instruction=f"{init_system_prompt}\n{formalism_system_prompt}"
+            system_instruction=f"{init_system_prompt}\n{formalism_system_prompt}",
+            temperature=0.2
         )
     )
     
@@ -130,7 +131,8 @@ def extract_theorems(paper_contents, formalism_md):
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=TheoremResponse,
-            system_instruction=f"{init_system_prompt}\n{theorem_system_prompt}"
+            system_instruction=f"{init_system_prompt}\n{theorem_system_prompt}",
+            temperature=0.2
         )
     )
     
@@ -190,6 +192,7 @@ def extract_proof_steps(theorem_md, formalism_md):
             system_instruction=f"{init_system_prompt}\n{theorem_steps_system_prompt}",
             response_mime_type="application/json",
             response_schema=TheoremStepResponse,
+            temperature=0.2
         )
     )
     response = chat.send_message(f"Formalism:\n{formalism_md}\n\nTheorem:\n{theorem_md}")
@@ -216,7 +219,7 @@ def extract_proof(paper_filepath):
 
     formalism, formalism_md = extract_formalism(paper_contents)
     theorems, theorems_md = extract_theorems(paper_contents, formalism_md)
-    proofs_md = []
+    proofs, proofs_md = {}, []
 
     theorems_with_proofs = [t for t in theorems.get('theorems', []) if t.get('proof_in_paper', False)]
     logging.info(f"Processing proofs for {len(theorems_with_proofs)} theorem(s)...")
@@ -226,35 +229,62 @@ def extract_proof(paper_filepath):
             logging.info(f"Extracting proof for theorem {theorem_index + 1}...")
             theorem_md = convert_single_theorem_to_markdown(theorem, theorem_index)
             theorem_proof_steps = extract_proof_steps(theorem_md, formalism_md)
+            proofs[theorem_index] = theorem_proof_steps
             theorem_proof_md = convert_proof_steps_to_markdown(theorem_proof_steps, theorem_md)
             proofs_md.append(theorem_proof_md)
             logging.info(f"Completed proof extraction for theorem {theorem_index + 1}.")
     
     logging.info("Proof extraction complete!")
-    return formalism, theorems, formalism_md, theorems_md, proofs_md
+    return formalism, formalism_md, theorems, theorems_md, proofs, proofs_md
 
 if __name__ == "__main__":
-    paper_filepath = "/Users/harshabommana/Work/Lossfunk/vcrl-proposal/code/vh-crl-tools/tmp/2004.08697v7.pdf"
+    paper_filepath = "/Users/harshabommana/Work/Lossfunk/vcrl-proposal/code/vh-crl-tools/tmp/GCaRL.pdf"
+    output_dir = "/Users/harshabommana/Work/Lossfunk/vcrl-proposal/code/vh-crl-tools/tmp"
+    
+    pdf_name = pathlib.Path(paper_filepath).stem
+    logging.info(f"PDF name: {pdf_name}")
 
-    formalism, theorems, formalism_md, theorems_md, proofs_md = extract_proof(paper_filepath)
+    formalism, formalism_md, theorems, theorems_md, proofs, proofs_md = extract_proof(paper_filepath)
     
+    formalism_json_path = pathlib.Path(output_dir) / f"{pdf_name}_formalism.json"
+    formalism_md_path = pathlib.Path(output_dir) / f"{pdf_name}_formalism.md"
+    theorems_json_path = pathlib.Path(output_dir) / f"{pdf_name}_theorems.json"
+    theorems_md_path = pathlib.Path(output_dir) / f"{pdf_name}_theorems.md"
+    proofs_md_path = pathlib.Path(output_dir) / f"{pdf_name}_proofs.md"
+    proofs_json_path = pathlib.Path(output_dir) / f"{pdf_name}_proofs.json"
     logging.info("Writing results to files...")
-    with open("/Users/harshabommana/Work/Lossfunk/vcrl-proposal/code/vh-crl-tools/tmp/formalism.md", "w") as file_handle:
+    
+    with open(formalism_json_path, "w") as file_handle:
+        json.dump(formalism, file_handle, indent=2)
+    logging.info(f"Saved formalism to {formalism_json_path.name}")
+    
+    with open(formalism_md_path, "w") as file_handle:
         file_handle.write(formalism_md)
-    logging.info("Saved formalism to formalism.md")
+    logging.info(f"Saved formalism to {formalism_md_path.name}")
     
-    with open("/Users/harshabommana/Work/Lossfunk/vcrl-proposal/code/vh-crl-tools/tmp/theorems.md", "w") as file_handle:
+    with open(theorems_json_path, "w") as file_handle:
+        json.dump(theorems, file_handle, indent=2)
+    logging.info(f"Saved theorems to {theorems_json_path.name}")
+    
+    with open(theorems_md_path, "w") as file_handle:
         file_handle.write(theorems_md)
-    logging.info("Saved theorems to theorems.md")
+    logging.info(f"Saved theorems to {theorems_md_path.name}")
     
-    with open("/Users/harshabommana/Work/Lossfunk/vcrl-proposal/code/vh-crl-tools/tmp/proofs.md", "w") as file_handle:
+    with open(proofs_md_path, "w") as file_handle:
         file_handle.write("\n\n---\n\n".join(proofs_md))
-    logging.info("Saved proofs to proofs.md")
+    logging.info(f"Saved proofs to {proofs_md_path.name}")
+
+    with open(proofs_json_path, "w") as file_handle:
+        json.dump(proofs, file_handle, indent=2)
+    logging.info(f"Saved proofs to {proofs_json_path.name}")
     
     logging.info("All files saved successfully!")
     print("\n" + "="*60)
-    print("Extraction complete! Files saved to:")
-    print("  - formalism.md")
-    print("  - theorems.md")
-    print("  - proofs.md")
+    print(f"Extraction complete! Files saved to {output_dir}:")
+    print(f"  - {formalism_json_path.name}")
+    print(f"  - {formalism_md_path.name}")
+    print(f"  - {theorems_json_path.name}")
+    print(f"  - {theorems_md_path.name}")
+    print(f"  - {proofs_md_path.name}")
+    print(f"  - {proofs_json_path.name}")
     print("="*60)
